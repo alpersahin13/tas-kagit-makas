@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Taş Kağıt Makas</title>
+
+<h1>Taş Kağıt Makas</h1>
+<video id="video" width="480" autoplay muted></video>
+<h2 id="yazi">Yükleniyor...</h2>
+<button id="dugme">Oyna</button>
+<h2 id="sonuc"></h2>
+
+<script type="module">
+  import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+  const video = document.getElementById("video");
+  const yazi = document.getElementById("yazi");
+  const dugme = document.getElementById("dugme");
+  const sonuc = document.getElementById("sonuc");
+
+  // 1. El bulan modeli yükle
+  const dosyalar = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const elBulucu = await HandLandmarker.createFromOptions(dosyalar, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
+    runningMode: "VIDEO"
+  });
+
+  // 2. Kamerayı aç
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+  await video.play();
+
+  // 3. Saniyede 10 kez ele bak
+  let hareket = null;
+  setInterval(() => {
+    const el = elBulucu.detectForVideo(video, performance.now()).landmarks[0];
+    hareket = el ? hareketiBul(el) : null;
+    yazi.textContent = hareket ?? "Elini göster";
+  }, 100);
+
+  function uzaklik(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function acikMi(el, uc, eklem) {
+    return uzaklik(el[uc], el[0]) > uzaklik(el[eklem], el[0]);
+  }
+
+  function hareketiBul(el) {
+    const isaret = acikMi(el, 8, 6);
+    const orta = acikMi(el, 12, 10);
+    const yuzuk = acikMi(el, 16, 14);
+    const serce = acikMi(el, 20, 18);
+
+    if (!isaret && !orta && !yuzuk && !serce) return "Taş";
+    if (isaret && orta && !yuzuk && !serce) return "Makas";
+    if (isaret && orta && yuzuk && serce) return "Kağıt";
+    return null;
+  }
+
+  // 4. Oyun: kim kimi yener
+  const yener = { "Taş": "Makas", "Makas": "Kağıt", "Kağıt": "Taş" };
+  let benimSkor = 0;
+  let pcSkor = 0;
+
+  dugme.onclick = () => {
+    if (!hareket) {
+      sonuc.textContent = "Elini göremedim, tekrar dene.";
+      return;
+    }
+    const secenekler = ["Taş", "Kağıt", "Makas"];
+    const pc = secenekler[Math.floor(Math.random() * 3)];
+
+    let mesaj = "Berabere!";
+    if (yener[hareket] === pc) {
+      benimSkor++;
+      mesaj = "Hiçbir yapay zeka insan beyniyle yarışamaz. Tabii ki sen kazandın gg.";
+    }
+    if (yener[pc] === hareket) {
+      pcSkor++;
+      mesaj = "Yapay zeka hepimizi ele geçirecek, biz bittik. Maalesef bilgisayar kazandı.";
+    }
+    sonuc.textContent = `Sen: ${hareket}, bilgisayar: ${pc}. ${mesaj} Skor: ${benimSkor} - ${pcSkor}`;
+  };
+</script>
+</html>
